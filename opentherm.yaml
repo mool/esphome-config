@@ -1,0 +1,262 @@
+substitutions:
+  devicename: opentherm
+  upper_devicename: Opentherm
+  pid_temperature: sensor.sensor_cocina_temperature
+
+esphome:
+  name: $devicename
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+captive_portal:
+logger:
+api:
+
+ota:
+  platform: esphome
+
+############################################
+# OPENTHERM
+############################################
+opentherm:
+  in_pin: 21
+  out_pin: 22
+  ch_enable: true
+  dhw_enable: true
+
+############################################
+# SWITCH
+############################################
+switch:
+  - platform: opentherm
+    ch_enable:
+      name: "Central Heating enabled"
+      id: ch_enabled
+      icon: "mdi:radiator"
+      restore_mode: RESTORE_DEFAULT_OFF
+    dhw_enable:
+      name: "Domestic Hot Water enabled"
+      icon: "mdi:faucet"
+      restore_mode: RESTORE_DEFAULT_ON
+    otc_active:
+      name: "Outside Temperature Compensation active"
+      icon: "mdi:home-thermometer-outline"
+      restore_mode: RESTORE_DEFAULT_OFF
+
+############################################
+# NUMBER
+############################################
+number:
+  - platform: opentherm
+    t_dhw_set:
+      id: dhw_setpoint
+      name: "DHW setpoint"
+      icon: "mdi:faucet"
+      initial_value: 50
+      max_value: 60.0
+      min_value: 35.0
+      restore_value: true
+      step: 1
+    otc_hc_ratio:
+      name: "OTC heat curve ratio"
+      icon: "mdi:home-thermometer-outline"
+      max_value: 100.0
+      min_value: 0.0
+      restore_value: true
+      step: 1
+
+############################################
+# BINARY SENSOR
+############################################
+binary_sensor:
+  - platform: opentherm
+    fault_indication:
+      name: "Fault"
+      entity_category: diagnostic
+    ch_active:
+      name: "Central Heating active"
+    dhw_active:
+      name: "DHW active"
+    dhw_present:
+      name: "DHW present"
+    dhw_storage_tank:
+      name: "DHW storage tank"
+    flame_on:
+      name: "Burner Flame"
+      id: flame
+    diagnostic_indication:
+      name: "Diagnostic"
+      entity_category: diagnostic
+    dhw_setpoint_transfer_enabled:
+      name: "Remote boiler parameters: DHW setpoint transfer enabled"
+      entity_category: diagnostic
+    max_ch_setpoint_transfer_enabled:
+      name: "Remote boiler parameters: CH maximum setpoint transfer enabled"
+      entity_category: diagnostic
+    dhw_setpoint_rw:
+      name: "Remote boiler parameters: DHW setpoint read/write"
+      entity_category: diagnostic
+    service_request:
+      name: "Service required"
+      entity_category: diagnostic
+    lockout_reset:
+      name: "Lockout Reset"
+      entity_category: diagnostic
+    low_water_pressure:
+      name: "Low water pressure fault"
+      entity_category: diagnostic
+    flame_fault:
+      name: "Flame fault"
+      entity_category: diagnostic
+    air_pressure_fault:
+      name: "Air pressure fault"
+      entity_category: diagnostic
+    water_over_temp:
+      name: "Water overtemperature"
+      entity_category: diagnostic
+
+############################################
+# SENSOR
+############################################
+sensor:
+  - platform: opentherm
+    rel_mod_level:
+      name: "Boiler modulation %"
+      id: modulation
+    ch_pressure:
+      name: "CH Water pressure"
+    t_boiler:
+      id: t_boiler
+      name: "Boiler water temperature"
+    t_dhw:
+      id: t_dhw
+      name: "DHW temperature"
+    t_dhw_set:
+      name: "DHW temperature setpoint"
+    t_outside:
+      name: "Outside temperature"
+    t_ret:
+      id: t_ret
+      name: "Return temperature"
+    t_exhaust:
+      name: "Exhaust temperature"
+    oem_fault_code:
+      name: "OEM fault code"
+      id: oem_error
+      entity_category: diagnostic
+    oem_diagnostic_code:
+      name: "OEM diagnostic code"
+      entity_category: diagnostic
+    opentherm_version_device:
+      name: "Version of OpenTherm implemented by slave"
+      entity_category: diagnostic
+    device_type:
+      name: "Slave product type"
+      entity_category: diagnostic
+    device_version:
+      name: "Slave product version"
+      entity_category: diagnostic
+    device_id:
+      name: "Slave ID code"
+      entity_category: diagnostic
+
+  - platform: pid
+    name: "PID result"
+    type: RESULT
+    climate_id: pid_climate
+  - platform: pid
+    name: "PID heat"
+    type: HEAT
+    climate_id: pid_climate
+  - platform: pid
+    name: "PID error"
+    type: ERROR
+    climate_id: pid_climate
+
+  - platform: homeassistant
+    id: ch_pid_temperature
+    entity_id: $pid_temperature
+    filters:
+      # Push room temperature every second to update PID parameters
+      - heartbeat: 10s
+
+############################################
+# TEXT SENSOR
+############################################
+text_sensor:
+  - platform: template
+    name: "Boiler error"
+    icon: mdi:water-boiler-alert
+    lambda: |-
+      uint8_t var = (id(oem_error).state);
+      switch (var) {
+        case 0: return std::string("");
+        case 1: return std::string("E01 No ignition");
+        case 2: return std::string("E02 Overheat protection thermostat activated");
+        case 3: return std::string("E03 Draft protection sensor activated");
+        case 4: return std::string("E04 Frequent flame failure");
+        case 5: return std::string("E05 Heating sensor malfunction");
+        case 6: return std::string("E06 Domestic hot water circuit sensor malfunction");
+        case 10: return std::string("E10 Water pressure sensor malfunction");
+        case 11: return std::string("E11 External programmable temperature sensor input opening malfunction (= 04)");
+        case 12: return std::string("E12 No permission from the differential hydraulic pressure sensor (pressure switch)");
+        case 13: return std::string("E13 Sticking contacts of the differential hydraulic pressure switch");
+        case 18: return std::string("E18 System filling enabled (note)");
+        case 19: return std::string("E19 System filling malfunction");
+        case 25: return std::string("E25 Air in the system");
+        case 35: return std::string("E35 Parasitic flame (flame error)");
+        case 80 ... 96: return std::string("E80-96 Removable panel error)");
+        case 97: return std::string("E97 Incorrect mains frequency)");
+        case 98: return std::string("E98 Gas valve relay contact problem, internal error");
+        case 99: return std::string("E99 Relay contact problem, internal error");
+        default: return std::string("Unknown error");
+      }
+
+############################################
+# OUTPUT
+############################################
+output:
+  - platform: opentherm
+    t_set:
+      id: t_set
+      min_value: 35
+      max_value: 45
+      zero_means_zero: true
+
+############################################
+# CLIMATE
+############################################
+climate:
+  - platform: pid
+    name: "Central Heating"
+    id: pid_climate
+    heat_output: t_set
+    default_target_temperature: 24
+    sensor: ch_pid_temperature
+    visual:
+      min_temperature: 20
+      max_temperature: 30
+      temperature_step:
+        target_temperature: 0.5
+        current_temperature: 0.1
+    control_parameters:
+      kp: 0.4
+      ki: 0.004
+
+############################################
+# BUTTON
+############################################
+button:
+  - platform: template
+    name: "PID autotune"
+    on_press:
+      - climate.pid.autotune: pid_climate
+  - platform: restart
+    name: "Restart"
