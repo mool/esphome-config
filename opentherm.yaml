@@ -101,7 +101,7 @@ binary_sensor:
       name: "Remote boiler parameters: CH maximum setpoint transfer enabled"
       entity_category: diagnostic
     dhw_setpoint_rw:
-      name: "Remote boiler parameters: DHW setpoint read/write"
+      name: "Remote boiler parameters: DHW setpoint read-write"
       entity_category: diagnostic
     service_request:
       name: "Service required"
@@ -187,6 +187,27 @@ sensor:
       # Push room temperature every second to update PID parameters
       - heartbeat: 10s
 
+  - platform: template
+    name: "Boiler thermal power"
+    id: boiler_thermal_power
+    unit_of_measurement: "kW"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 2
+    lambda: |-
+      if (isnan(id(modulation).state)) {
+        return NAN;
+      }
+      return (id(modulation).state / 100.0f) * 28.0f;
+
+  - platform: integration
+    name: "Boiler energy"
+    sensor: boiler_thermal_power
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    time_unit: h
+
 ############################################
 # TEXT SENSOR
 ############################################
@@ -260,3 +281,10 @@ button:
       - climate.pid.autotune: pid_climate
   - platform: restart
     name: "Restart"
+
+############################################
+# TIME
+############################################
+time:
+  - platform: homeassistant
+    id: homeassistant_time
